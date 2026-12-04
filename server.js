@@ -39,10 +39,22 @@ const CONFIG = {
   },
   redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
   callmebotApiKey: process.env.CALLMEBOT_API_KEY || 'YOUR_CALLMEBOT_API_KEY', // <-- Put your CallMeBot API key here
-  fast2smsApiKey: process.env.FAST2SMS_API_KEY || 'NMTOyer9LZQFCfXj2cPl71UiVWHvao3zqsESpItdu4x8gDkwK58fSnY690uprgUzCLG7Z5EThjD14H2b',
+  fast2smsApiKey: process.env.FAST2SMS_API_KEY || '',
   jwtSecret: process.env.JWT_SECRET || 'tnpds_super_secure_key_2026',
+  appUrl: process.env.APP_URL || '',
   otpExpirySeconds: 300, // 5 minutes
 };
+
+function getAppBaseUrl(req) {
+  if (CONFIG.appUrl && CONFIG.appUrl.trim()) {
+    return CONFIG.appUrl.trim().replace(/\/+$/, '');
+  }
+  const host = req && typeof req.get === 'function' ? req.get('host') : '';
+  if (host) {
+    return `${req.protocol || 'http'}://${host}`;
+  }
+  return `http://localhost:${PORT}`;
+}
 
 // ---------------------------------------------------------------
 // Fallback in-memory store (active if PostgreSQL or Redis is offline)
@@ -377,7 +389,7 @@ app.post('/api/request-otp', async (req, res) => {
           'Title': 'Tamil Nadu ePDS Login OTP',
           'Priority': 'urgent',
           'Tags': 'shield,key',
-          'Click': 'http://localhost:3000'
+          'Click': getAppBaseUrl(req)
         },
         body: `Hello ${citizen.full_name}! Your citizen login verification OTP is: ${otp}\nValid for 5 minutes. Do not share this OTP.`
       });
@@ -670,7 +682,7 @@ app.post('/api/notify-slot-booked', async (req, res) => {
           'Title': title,
           'Priority': 'high',
           'Tags': 'calendar,ticket,white_check_mark',
-          'Click': `http://localhost:3000/#bookings`
+          'Click': `${getAppBaseUrl(req)}/#bookings`
         },
         body: bodyMessage
       });
@@ -819,7 +831,7 @@ app.put('/api/bookings/:id', async (req, res) => {
           'Title': `Tamil Nadu ePDS - Booking Updated (${b.id})`,
           'Priority': 'high',
           'Tags': 'pencil,calendar,bell',
-          'Click': 'http://localhost:3000/#bookings'
+          'Click': `${getAppBaseUrl(req)}/#bookings`
         },
         body: updateMsg
       }).catch(e => console.warn('[ntfy admin update push error]:', e.message));

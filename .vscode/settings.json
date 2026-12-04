@@ -1,0 +1,16 @@
+{
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "files.eol": "\n",
+  "files.exclude": {
+    "**/.git": true,
+    "**/node_modules": true
+  },
+  "liveServer.settings.ignoreFiles": [
+    ".git/**",
+    "node_modules/**",
+    "bookings_ledger.json",
+    "*.log"
+  ],
+  "git.autofetch": true
+}

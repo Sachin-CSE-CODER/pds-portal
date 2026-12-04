@@ -1333,7 +1333,13 @@ function t(key) {
 // =====================================================================
 // Global State & Data Store
 // =====================================================================
-const API_URL = window.location.protocol === 'file:' ? 'http://localhost:3000/api' : '/api';
+const KNOWN_STATIC_PREVIEW_PORTS = ['5500', '5501', '5502', '8000', '8080', '5173', '4173', '3001'];
+const isStaticPreviewPort =
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+  KNOWN_STATIC_PREVIEW_PORTS.includes(window.location.port);
+const API_URL = (window.location.protocol === 'file:' || isStaticPreviewPort)
+  ? 'http://localhost:3000/api'
+  : '/api';
 
 const state = {
   page: "landing",
@@ -2268,7 +2274,7 @@ async function verifyAdminCredentials() {
 
   // Verify via backend API if online
   try {
-    const res = await fetch('/api/verify-admin', {
+    const res = await fetch(`${API_URL}/verify-admin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ login_id: loginId, password: password })
@@ -3898,7 +3904,7 @@ async function dispatchSlotBookingNotification(booking, citizen, cart) {
   let dispatchedByServer = false;
   // 1. Send via Backend Server API (Server pushes 1 notification and persists to disk ledger)
   try {
-    const res = await fetch('/api/notify-slot-booked', {
+    const res = await fetch(`${API_URL}/notify-slot-booked`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -3974,7 +3980,7 @@ async function cancelCitizenBooking(bookingId) {
 
   let serverCancelled = false;
   try {
-    const res = await fetch(`/api/bookings/${bookingId}`, { method: 'DELETE' });
+    const res = await fetch(`${API_URL}/bookings/${bookingId}`, { method: 'DELETE' });
     if (res.ok) {
       serverCancelled = true;
       console.log('✅ Server processed cancellation and sent single ntfy alert');
@@ -5213,7 +5219,7 @@ async function saveAdminBookingModification(bookingId) {
 
   let serverUpdated = false;
   try {
-    const res = await fetch(`/api/bookings/${bookingId}`, {
+    const res = await fetch(`${API_URL}/bookings/${bookingId}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -5248,7 +5254,7 @@ async function saveAdminBookingModification(bookingId) {
         'Title': updateTitle,
         'Priority': 'high',
         'Tags': 'pencil,calendar,bell',
-        'Click': 'http://localhost:3000/#bookings'
+        'Click': (window.location.origin && window.location.origin.startsWith('http')) ? `${window.location.origin}/#bookings` : 'http://localhost:3000/#bookings'
       },
       body: updateBody
     }).catch(() => {});
@@ -5278,7 +5284,7 @@ async function adminCancelBooking(bookingId) {
 
   let serverCancelled = false;
   try {
-    const res = await fetch(`/api/bookings/${bookingId}`, { method: 'DELETE' });
+    const res = await fetch(`${API_URL}/bookings/${bookingId}`, { method: 'DELETE' });
     if (res.ok) serverCancelled = true;
   } catch (e) {}
 
