@@ -1065,6 +1065,7 @@ html {
 }
 </style>
 <link rel="stylesheet" href="pass-addon.css">
+<link rel="stylesheet" href="pass-part2.css">
 </head>
 <body>
 <div id="app"></div>
@@ -3422,9 +3423,14 @@ function cartView() {
             <b>${isTa ? "மொத்த பொருட்கள்" : "Total Items"}: ${state.cart.length}</b> &nbsp;|&nbsp; 
             <b>${isTa ? "மொத்த எடை" : "Total Weight"}: ${total} ${t("kg")}</b>
           </div>
-          <button class="btn btn-primary" onclick="setPage('slots')">
-            ${isTa ? "15-நிமிட நேர முன்பதிவிற்குச் செல்க →" : "Proceed to 15-Minute Slot Booking →"}
-          </button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline" onclick="setPage('passgrid')">
+              ${isTa ? "4-படி PASS கட்டணம் →" : "4-Step PASS Checkout →"}
+            </button>
+            <button class="btn btn-primary" onclick="setPage('slots')">
+              ${isTa ? "15-நிமிட நேர முன்பதிவிற்குச் செல்க →" : "Proceed to 15-Minute Slot Booking →"}
+            </button>
+          </div>
         </div>
       ` : `
         <div class="empty">
@@ -4279,6 +4285,7 @@ function historyView() {
         </div>
       </div>
     </div>
+    <div id="pass-history-mount"></div>
   `, `history`);
 }
 
@@ -4716,6 +4723,7 @@ function collectionView() {
         </div>
       </div>
     </div>
+    <div id="pass-staff-verify-mount"></div>
   `, `collection`);
 }
 
@@ -4935,6 +4943,7 @@ function adminConsoleView() {
       ${state.adminTab === 'capacity' ? renderAdminCapacityTab(isTa) : ''}
       ${state.adminTab === 'extensions' ? renderAdminExtensionsTab(isTa) : ''}
     </div>
+    <div id="pass-staff-verify-mount"></div>
   `, `adminconsole`);
 }
 
@@ -5807,6 +5816,9 @@ function render() {
   if (window.PassAddon && document.getElementById("pass-addon-mount")) {
     window.PassAddon.mount();
   }
+  if (window.PassPart2) {
+    window.PassPart2.mountAll();
+  }
 }
 
 // Startup: Restore persistent session & memory ledger
@@ -5816,6 +5828,8 @@ fetchCitizensFromBackend();
 fetchBookingsFromBackend();
 render();
 </script>
+<script src="pass-qr.js"></script>
 <script src="pass-addon.js"></script>
+<script src="pass-part2.js"></script>
 </body>
 </html>

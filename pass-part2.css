@@ -1,0 +1,258 @@
+/* =====================================================================
+   PASS Part 2 Add-On Styles (Strictly Scoped — .p2-*)
+   4-Step Stepper, Payment Page, High-Contrast QR Pass, Staff Verify & History
+   ===================================================================== */
+
+.p2-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.p2-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #64748b;
+  background: #fff;
+  border: 1.5px solid #e2e8f0;
+  cursor: pointer;
+}
+
+.p2-step-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.p2-step.active {
+  border-color: #047857;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.p2-step.active .p2-step-num {
+  background: #047857;
+  color: #fff;
+}
+
+.p2-step.done {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.p2-step.done .p2-step-num {
+  background: #16a34a;
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .p2-stepper { grid-template-columns: repeat(2, 1fr); }
+}
+
+.p2-card {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-top: 4px solid #047857;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+}
+
+.p2-pay-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 820px) {
+  .p2-pay-grid { grid-template-columns: 1fr; }
+}
+
+.p2-bill-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin: 10px 0;
+}
+
+.p2-bill-table th,
+.p2-bill-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.p2-bill-table th {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.p2-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  background: #ecfdf5;
+  border: 1.5px solid #6ee7b7;
+  border-radius: 10px;
+  margin-top: 10px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #065f46;
+}
+
+.p2-method-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.p2-method-btn {
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+}
+
+.p2-method-btn.active {
+  border-color: #047857;
+  background: #ecfdf5;
+  color: #065f46;
+  box-shadow: 0 0 0 1px #047857;
+}
+
+.p2-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  margin-top: 4px;
+  margin-bottom: 10px;
+}
+
+.p2-pass-ticket {
+  background: #ffffff;
+  border: 3px solid #0f172a;
+  border-radius: 16px;
+  overflow: hidden;
+  max-width: 760px;
+  margin: 0 auto;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+}
+
+.p2-pass-head {
+  background: #0f172a;
+  color: #ffffff;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.p2-pass-body {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 18px;
+  padding: 20px;
+  align-items: center;
+}
+
+@media (max-width: 680px) {
+  .p2-pass-body { grid-template-columns: 1fr; text-align: center; }
+}
+
+.p2-pass-kv {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  text-align: left;
+}
+
+.p2-kv-box {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.p2-kv-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #475569;
+  letter-spacing: 0.4px;
+}
+
+.p2-kv-val {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.p2-qr-wrap {
+  background: #fff;
+  border: 2px solid #0f172a;
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.p2-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.p2-badge-green { background: #dcfce7; color: #166534; border-color: #86efac; }
+.p2-badge-blue { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+.p2-badge-amber { background: #fef9c3; color: #854d0e; border-color: #fde047; }
+.p2-badge-red { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+
+.p2-receipt-box {
+  background: #f0fdf4;
+  border: 2px dashed #16a34a;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-top: 14px;
+}

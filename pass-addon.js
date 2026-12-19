@@ -520,6 +520,11 @@
   function renderAddon() {
     const mount = document.getElementById('pass-addon-mount');
     if (!mount) return;
+    // Do not wipe Part 2 Payment / QR Pass view during background SSE/polling ticks
+    if (document.querySelector('.p2-method-tabs') || document.querySelector('.p2-pass-ticket')) {
+      return;
+    }
+    const existingHost = document.getElementById('p2-workflow-host');
     const grid = addonState.grid;
     if (!grid) {
       mount.innerHTML = `<div class="pass-card"><div class="pass-card-title">⏳ Loading Live PASS 15-Min Grid & FPS Crowd Data...</div></div>`;
@@ -534,6 +539,7 @@
     const holdMmSs = `${String(Math.floor(holdLeft / 60)).padStart(2, '0')}:${String(holdLeft % 60).padStart(2, '0')}`;
 
     mount.innerHTML = `
+      ${existingHost ? existingHost.outerHTML : ''}
       <div class="pass-addon-root">
         ${addonState.banner ? `<div class="pass-alert pass-alert-${addonState.banner.type}">${addonState.banner.text}</div>` : ''}
 
@@ -637,6 +643,7 @@
                 ` : ''}
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="pass-btn pass-btn-autopick" onclick="window.PassAddon.proceedToPayment()">Proceed to Payment →</button>
                 <button type="button" class="pass-btn pass-btn-primary" onclick="window.PassAddon.bookNow()">Confirm Atomic Booking</button>
                 <button type="button" class="pass-btn pass-btn-secondary" onclick="window.PassAddon.queuePass()">Queue for PASS Batch</button>
                 ${grid.passQueueCount > 0 ? `<button type="button" class="pass-btn pass-btn-outline" onclick="window.PassAddon.runBatch()">Run PASS Batch (${grid.passQueueCount})</button>` : ''}
@@ -665,6 +672,7 @@
       } else {
         renderAddon();
       }
+      if (window.PassPart2) window.PassPart2.renderCheckoutOverlay();
     },
     refresh: fetchShopsAndGrid,
     selectDay,
@@ -675,7 +683,35 @@
     queuePass: queuePassBatch,
     runBatch: runPassAllocation,
     changeShop: changeShopPortability,
-    releaseHold: () => releaseCurrentHold(false)
+    releaseHold: () => releaseCurrentHold(false),
+    proceedToPayment: () => {
+      const primary = addonState.selections[0];
+      if (!primary || !addonState.grid) return setBanner('error', 'Select an available person icon first.');
+      const iv = (addonState.grid.intervals || []).find(x => x.intervalId === primary.intervalId);
+      const slot = iv && iv.slots ? iv.slots.find(s => s.slotIndex === primary.slotIndex) : null;
+      const shop = addonState.grid.shop || {};
+      if (window.PassPart2) {
+        window.PassPart2.openPayment({
+          shopCode: getEffectiveShopCode(),
+          shopName: shop.shop_name || getEffectiveShopCode(),
+          dateKey: addonState.dateKey,
+          intervalId: primary.intervalId,
+          intervalLabel: iv ? iv.label24 : primary.intervalId,
+          slotIndex: primary.slotIndex,
+          holdToken: addonState.activeHold ? addonState.activeHold.holdToken : null,
+          citizenKey: getEffectiveCitizenKey(),
+          staggeredArrivalTime: slot ? slot.estimatedArrivalTime : (iv ? iv.label24 : ''),
+          priorityFlag: addonState.priorityFlag ? 1 : 0,
+          missedFlag: addonState.missedFlag ? 1 : 0
+        });
+      }
+    },
+    clearSelectionAfterCheckout: (msg) => {
+      addonState.activeHold = null;
+      addonState.selections = [];
+      addonState.nextOpenHint = null;
+      if (msg) addonState.banner = { type: 'info', text: msg };
+    }
   };
 
   // Auto-mount if page reloaded directly onto #slots or #passgrid

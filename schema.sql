@@ -154,3 +154,33 @@ CREATE TABLE IF NOT EXISTS pass_operational_logs (
     event_time_str VARCHAR(20) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ===============================================================
+-- ADD-ON (Part 2): Orders, Payment Metadata & Staff Verification
+-- Backward-compatible additive table (NO existing records altered)
+-- ===============================================================
+CREATE TABLE IF NOT EXISTS pass_orders (
+    id SERIAL PRIMARY KEY,
+    booking_id VARCHAR(64) UNIQUE NOT NULL,
+    citizen_name VARCHAR(100) NOT NULL,
+    mobile_number VARCHAR(15),
+    masked_card_no VARCHAR(30),
+    shop_code VARCHAR(30) NOT NULL,
+    shop_name VARCHAR(120),
+    date_key VARCHAR(20),
+    interval_id VARCHAR(20),
+    interval_label VARCHAR(40),
+    slot_index INT,
+    staggered_arrival_time VARCHAR(20),
+    items_json TEXT,
+    total_amount NUMERIC(10,2) DEFAULT 0,
+    payment_status VARCHAR(30) DEFAULT 'Pay at Shop',
+    payment_method VARCHAR(40),
+    transaction_id VARCHAR(64),
+    payment_timestamp VARCHAR(20),
+    booking_status VARCHAR(30) DEFAULT 'Confirmed',
+    receipt_id VARCHAR(64),
+    collection_timestamp VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

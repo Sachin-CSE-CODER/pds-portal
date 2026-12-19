@@ -15,6 +15,7 @@ const redis = require('redis');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { SlotEngine } = require('./lib/slotEngine');
+const { OrdersService } = require('./lib/ordersService');
 const { formatTimestampMs } = require('./lib/timeUtils');
 
 const app = express();
@@ -211,6 +212,29 @@ const slotEngine = new SlotEngine({
   }
 });
 app.slotEngine = slotEngine;
+
+// ---------------------------------------------------------------
+// ADD-ON (Part 2): Payment, QR Pass, Staff Verify & History Service
+// ---------------------------------------------------------------
+const ordersService = new OrdersService({
+  dataDir: __dirname,
+  slotEngine,
+  getPool: () => (isPgConnected ? pool : null),
+  getBookings: () => inMemoryBookings,
+  onOrderFinalized: (patch) => {
+    if (!patch || !patch.id) return;
+    const idx = inMemoryBookings.findIndex(b => b.id === patch.id);
+    if (idx >= 0) {
+      inMemoryBookings[idx] = { ...inMemoryBookings[idx], ...patch, updated_at: new Date().toISOString() };
+      saveBookingsToFile(inMemoryBookings);
+    }
+  },
+  // Clean hook reserved for Part 5 completion notifications
+  onCollectionCompleted: (receipt) => {
+    console.log(`✅ [PASS Collection Hook] Receipt ${receipt.receipt_id} for ${receipt.booking_id} (${receipt.booking_status})`);
+  }
+});
+app.ordersService = ordersService;
 
 // ---------------------------------------------------------------
 // 1. Connect to PostgreSQL
@@ -1059,6 +1083,59 @@ app.post('/api/pass/stats/log', async (req, res) => {
     notes: body.notes || ''
   });
   res.json({ success: true, entry });
+});
+
+// ---------------------------------------------------------------
+// ADD-ON (Part 2): Payment Checkout, QR Pass, Verify & History
+// ---------------------------------------------------------------
+app.post('/api/pass/orders/price-preview', (req, res) => {
+  const body = req.body || {};
+  const summary = ordersService.previewBill({
+    items: body.items || [],
+    cardType: body.card_type || ''
+  });
+  res.json({ success: true, ...summary });
+});
+
+app.post('/api/pass/orders/checkout', async (req, res) => {
+  const result = await ordersService.checkoutOrder(req.body || {});
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.get('/api/pass/orders/:bookingId', (req, res) => {
+  const order = ordersService.getOrderByBookingId(req.params.bookingId);
+  if (!order) {
+    return res.status(404).json({ success: false, error: `Pass ${req.params.bookingId} not found.` });
+  }
+  res.json({ success: true, order });
+});
+
+app.get('/api/pass/verify/:bookingId', (req, res) => {
+  const order = ordersService.getOrderByBookingId(req.params.bookingId);
+  if (!order) {
+    return res.status(404).json({ success: false, error: `No booking found for ID "${req.params.bookingId}".` });
+  }
+  res.json({ success: true, order });
+});
+
+app.post('/api/pass/verify/confirm', async (req, res) => {
+  const body = req.body || {};
+  const result = await ordersService.confirmCollection({
+    booking_id: body.booking_id,
+    distributed_items: body.distributed_items || [],
+    staff_id: body.staff_id || 'FPS-STAFF',
+    notes: body.notes || ''
+  });
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.get('/api/pass/history', (req, res) => {
+  const history = ordersService.getHistory({
+    mobile: req.query.mobile_number ? String(req.query.mobile_number) : '',
+    smartCardNo: req.query.smart_card_no ? String(req.query.smart_card_no) : '',
+    bookingId: req.query.booking_id ? String(req.query.booking_id) : ''
+  });
+  res.json({ success: true, count: history.length, history });
 });
 
 // ---------------------------------------------------------------
