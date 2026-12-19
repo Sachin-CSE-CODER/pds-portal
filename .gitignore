@@ -8,3 +8,5 @@ Thumbs.db
 *.backup.*
 *.log
 bookings_ledger.json
+pass_slot_state.json
+slot_engine_state.json

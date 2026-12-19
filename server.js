@@ -14,6 +14,8 @@ const { Pool } = require('pg');
 const redis = require('redis');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const { SlotEngine } = require('./lib/slotEngine');
+const { formatTimestampMs } = require('./lib/timeUtils');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -189,6 +191,26 @@ const inMemoryOtpStore = new Map(); // mobile -> { otp, expiresAt }
 
 let isPgConnected = false;
 let isRedisConnected = false;
+
+// ---------------------------------------------------------------
+// ADD-ON (Part 1): Atomic PASS Scheduling Engine (zero dummy data)
+// ---------------------------------------------------------------
+const slotEngine = new SlotEngine({
+  dataDir: __dirname,
+  getPool: () => (isPgConnected ? pool : null),
+  getRedis: () => (isRedisConnected ? redisClient : null),
+  getBookings: () => inMemoryBookings,
+  getCitizens: () => inMemoryCitizens,
+  onBookingsChanged: (action, booking) => {
+    if (action === 'upsert' && booking) {
+      const idx = inMemoryBookings.findIndex(b => b.id === booking.id);
+      if (idx >= 0) inMemoryBookings[idx] = { ...inMemoryBookings[idx], ...booking };
+      else inMemoryBookings.unshift(booking);
+      saveBookingsToFile(inMemoryBookings);
+    }
+  }
+});
+app.slotEngine = slotEngine;
 
 // ---------------------------------------------------------------
 // 1. Connect to PostgreSQL
@@ -862,6 +884,7 @@ app.delete('/api/bookings/:id', (req, res) => {
   b.status = 'Cancelled';
   b.updated_at = new Date().toISOString();
   saveBookingsToFile(inMemoryBookings);
+  slotEngine.cancelBookingAtomic(bookingId).catch(() => {});
 
   // Send cancellation push
   const cleanMobile = String(b.mobile_number).replace(/[^0-9]/g, '').slice(-10);
@@ -881,6 +904,164 @@ app.delete('/api/bookings/:id', (req, res) => {
 });
 
 // ---------------------------------------------------------------
+// ADD-ON (Part 1): PASS 15-Min Grid, Atomic MS Lock & FPS Routes
+// ---------------------------------------------------------------
+app.get('/api/pass/events', (req, res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  if (res.flushHeaders) res.flushHeaders();
+  slotEngine.addSseClient(res);
+
+  const keepAlive = setInterval(() => {
+    try { res.write(`: heartbeat ${formatTimestampMs()}\n\n`); } catch (_) { clearInterval(keepAlive); }
+  }, 20000);
+  req.on('close', () => clearInterval(keepAlive));
+});
+
+app.get('/api/pass/grid', (req, res) => {
+  const shopCode = String(req.query.shop_code || 'TN-FPS-1201');
+  const dateKey = req.query.date_key ? String(req.query.date_key) : undefined;
+  const snapshot = slotEngine.getGridSnapshot({ shopCode, dateKey });
+  res.json({ success: true, ...snapshot });
+});
+
+app.post('/api/pass/hold', async (req, res) => {
+  const body = req.body || {};
+  const result = await slotEngine.acquireHold({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    dateKey: body.date_key,
+    intervalId: body.interval_id,
+    slotIndex: body.slot_index,
+    citizenKey: body.citizen_key,
+    citizenName: body.citizen_name,
+    mobile: body.mobile_number,
+    smartCardNo: body.smart_card_no
+  });
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.post('/api/pass/release-hold', async (req, res) => {
+  const body = req.body || {};
+  const result = await slotEngine.releaseHold({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    dateKey: body.date_key,
+    intervalId: body.interval_id,
+    slotIndex: body.slot_index,
+    holdToken: body.hold_token,
+    citizenKey: body.citizen_key
+  });
+  res.json({ success: true, ...result });
+});
+
+app.post('/api/pass/book', async (req, res) => {
+  const body = req.body || {};
+  const result = await slotEngine.bookSlotAtomic({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    shopName: body.shop_name || null,
+    dateKey: body.date_key,
+    dateLabel: body.date_label,
+    intervalId: body.interval_id,
+    slotIndex: body.slot_index,
+    citizenName: body.citizen_name,
+    mobile: body.mobile_number,
+    smartCardNo: body.smart_card_no,
+    citizenKey: body.citizen_key,
+    holdToken: body.hold_token,
+    priorityFlag: body.priority_flag ? 1 : 0,
+    missedFlag: body.missed_flag ? 1 : 0,
+    items: body.items || [],
+    preferenceRank: Number(body.preference_rank) || 1,
+    mode: body.mode || 'FCFS'
+  });
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.post('/api/pass/request', (req, res) => {
+  const body = req.body || {};
+  const result = slotEngine.submitPassRequest({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    shopName: body.shop_name || null,
+    dateKey: body.date_key,
+    dateLabel: body.date_label,
+    citizenName: body.citizen_name,
+    mobile: body.mobile_number,
+    smartCardNo: body.smart_card_no,
+    preferences: body.preferences || [],
+    priorityFlag: body.priority_flag ? 1 : 0,
+    missedFlag: body.missed_flag ? 1 : 0,
+    items: body.items || []
+  });
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.post('/api/pass/allocate', async (req, res) => {
+  const body = req.body || {};
+  const result = await slotEngine.runPassBatchAllocation({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    dateKey: body.date_key,
+    dateLabel: body.date_label
+  });
+  res.json({ success: true, ...result });
+});
+
+app.post('/api/pass/auto-pick', (req, res) => {
+  const body = req.body || {};
+  const result = slotEngine.autoPickBestInterval({
+    shopCode: body.shop_code || 'TN-FPS-1201',
+    dateKey: body.date_key,
+    priorityFlag: body.priority_flag ? 1 : 0,
+    missedFlag: body.missed_flag ? 1 : 0,
+    cartItemCount: Number(body.cart_item_count) || 3,
+    preferredSession: body.preferred_session || null
+  });
+  res.json({ success: true, ...result });
+});
+
+app.get('/api/pass/shops', (req, res) => {
+  const dateKey = req.query.date_key ? String(req.query.date_key) : undefined;
+  const result = slotEngine.getShopsWithCrowd({ dateKey });
+  res.json({ success: true, ...result });
+});
+
+app.post('/api/pass/portability', (req, res) => {
+  const body = req.body || {};
+  const result = slotEngine.requestShopPortability({
+    mobile: body.mobile_number,
+    smartCardNo: body.smart_card_no,
+    citizenName: body.citizen_name,
+    targetShopCode: body.target_shop_code,
+    monthKey: body.month_key
+  });
+  return res.status(result.status || 200).json({ success: result.ok, ...result });
+});
+
+app.get('/api/pass/stats', (req, res) => {
+  const shopCode = req.query.shop_code ? String(req.query.shop_code) : undefined;
+  const dateKey = req.query.date_key ? String(req.query.date_key) : undefined;
+  res.json({ success: true, ...slotEngine.getOperationalStats({ shopCode, dateKey }) });
+});
+
+app.post('/api/pass/stats/log', async (req, res) => {
+  const body = req.body || {};
+  const entry = await slotEngine.logOperationalEvent({
+    eventType: body.event_type,
+    shopCode: body.shop_code,
+    dateKey: body.date_key,
+    intervalId: body.interval_id,
+    slotIndex: body.slot_index,
+    bookingId: body.booking_id,
+    citizenKey: body.citizen_key,
+    serviceDurationMin: body.service_duration_min,
+    notes: body.notes || ''
+  });
+  res.json({ success: true, entry });
+});
+
+// ---------------------------------------------------------------
 // 9. Health Check
 // ---------------------------------------------------------------
 app.get('/api/health', (req, res) => {
@@ -888,6 +1069,7 @@ app.get('/api/health', (req, res) => {
     status: 'online',
     postgres: isPgConnected ? 'connected' : 'in-memory fallback',
     redis: isRedisConnected ? 'connected' : 'in-memory fallback',
+    serverTimeMs: formatTimestampMs(),
     timestamp: new Date().toISOString()
   });
 });
@@ -895,13 +1077,15 @@ app.get('/api/health', (req, res) => {
 // ---------------------------------------------------------------
 // Start Server
 // ---------------------------------------------------------------
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`===================================================`);
-  console.log(`🌾 Tamil Nadu PDS Authentication Backend Running 🌾`);
-  console.log(`   URL: http://localhost:${PORT}`);
-  console.log(`   API Endpoint: http://localhost:${PORT}/api`);
-  console.log(`===================================================`);
-  console.log(`👉 Open index.html in your browser to log in.`);
-});
+if (require.main === module) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`===================================================`);
+    console.log(`🌾 Tamil Nadu PDS Authentication Backend Running 🌾`);
+    console.log(`   URL: http://localhost:${PORT}`);
+    console.log(`   API Endpoint: http://localhost:${PORT}/api`);
+    console.log(`===================================================`);
+    console.log(`👉 Open index.html in your browser to log in.`);
+  });
+}
 
 module.exports = app;

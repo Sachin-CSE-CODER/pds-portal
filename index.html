@@ -1064,6 +1064,7 @@ html {
   }
 }
 </style>
+<link rel="stylesheet" href="pass-addon.css">
 </head>
 <body>
 <div id="app"></div>
@@ -3057,6 +3058,7 @@ function shell(role, body, active) {
     ["products", t("navProducts")],
     ["cart", t("navCart")],
     ["slots", t("navSlots")],
+    ["passgrid", isTa ? "PASS 15-நிமிட இடங்கள்" : "PASS 15-Min Grid (Add-On)"],
     ["bookings", t("navBookings")],
     ["history", t("navHistory")],
     ["location", t("navLocation")],
@@ -3189,7 +3191,7 @@ function shell(role, body, active) {
 function menuIcon(x) {
   return ({
     adminconsole: "🛡️",
-    beneficiary: "⌂", products: "▦", cart: "🛒", slots: "◷", bookings: "▣", history: "▤",
+    beneficiary: "⌂", products: "▦", cart: "🛒", slots: "◷", passgrid: "🧩", bookings: "▣", history: "▤",
     location: "⌖", flow: "⇅", notifications: "🔔", help: "?",
     staff: "⌂", staffbookings: "▣", prepare: "☑", stock: "▥", notify: "🔔", collection: "✓",
     reschedule: "↻", audit: "☷",
@@ -3713,6 +3715,7 @@ function slotsView() {
         </div>
       </div>
     </div>
+    <div id="pass-addon-mount"></div>
   `, `slots`);
 }
 
@@ -5763,6 +5766,7 @@ function render() {
   else if (p === "products") root.innerHTML = productsView();
   else if (p === "cart") root.innerHTML = cartView();
   else if (p === "slots") root.innerHTML = slotsView();
+  else if (p === "passgrid") root.innerHTML = shell("beneficiary", '<div id="pass-addon-mount"></div>', "passgrid");
   else if (p === "bookings") root.innerHTML = bookingsView();
   else if (p === "adminconsole" || p === "adminbookings") root.innerHTML = adminConsoleView();
   else if (p === "history") root.innerHTML = historyView();
@@ -5800,6 +5804,9 @@ function render() {
     root.innerHTML = officialSimple(titles[p], p, bodies[p]);
   }
   save();
+  if (window.PassAddon && document.getElementById("pass-addon-mount")) {
+    window.PassAddon.mount();
+  }
 }
 
 // Startup: Restore persistent session & memory ledger
@@ -5809,5 +5816,6 @@ fetchCitizensFromBackend();
 fetchBookingsFromBackend();
 render();
 </script>
+<script src="pass-addon.js"></script>
 </body>
 </html>

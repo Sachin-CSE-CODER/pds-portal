@@ -101,3 +101,56 @@ INSERT INTO citizens (
 -- INSERT INTO citizens (full_name, mobile_number, smart_card_no, card_type, district, taluk, fps_shop_code)
 -- VALUES ('Your Friend Name', 'NEW_10_DIGIT_PHONE', '33/G/9999999', 'PHH (Rice)', 'Chennai', 'Guindy', 'TN-FPS-0105');
 -- ===============================================================
+
+-- ===============================================================
+-- ADD-ON (Part 1): Backward-Compatible PASS Scheduling, Atomic Lock,
+-- Operational Logs & FPS Metadata Tables (NO existing records altered)
+-- ===============================================================
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS priority_flag INT DEFAULT 0;
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS missed_flag INT DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS fps_shops (
+    shop_code VARCHAR(30) PRIMARY KEY,
+    shop_name VARCHAR(120) NOT NULL,
+    ward VARCHAR(60),
+    district VARCHAR(60),
+    counters INT DEFAULT 2,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS pass_slot_allocations (
+    id SERIAL PRIMARY KEY,
+    booking_id VARCHAR(64) UNIQUE NOT NULL,
+    shop_code VARCHAR(30) NOT NULL,
+    date_key VARCHAR(20) NOT NULL,
+    interval_id VARCHAR(20) NOT NULL,
+    slot_index INT NOT NULL CHECK (slot_index BETWEEN 1 AND 5),
+    citizen_name VARCHAR(100) NOT NULL,
+    mobile_number VARCHAR(15),
+    smart_card_no VARCHAR(30),
+    priority_flag INT DEFAULT 0,
+    missed_flag INT DEFAULT 0,
+    expected_service_time NUMERIC(6,2) DEFAULT 2.70,
+    staggered_arrival_time VARCHAR(20),
+    ingress_time_str VARCHAR(20) NOT NULL,
+    commit_time_str VARCHAR(20) NOT NULL,
+    mode VARCHAR(16) DEFAULT 'FCFS',
+    status VARCHAR(20) DEFAULT 'BOOKED',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (shop_code, date_key, interval_id, slot_index)
+);
+
+CREATE TABLE IF NOT EXISTS pass_operational_logs (
+    id SERIAL PRIMARY KEY,
+    event_type VARCHAR(30) NOT NULL,
+    shop_code VARCHAR(30) NOT NULL,
+    date_key VARCHAR(20) NOT NULL,
+    interval_id VARCHAR(20),
+    slot_index INT,
+    booking_id VARCHAR(64),
+    citizen_key VARCHAR(64),
+    service_duration_min NUMERIC(6,2),
+    notes TEXT,
+    event_time_str VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
