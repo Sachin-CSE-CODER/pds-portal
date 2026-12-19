@@ -1,11 +1,8 @@
 // =====================================================================
-// PASS Part 1 Frontend Add-On (Strictly Additive — zero baseline edits)
-// - Visual 15-Min Slot Grid (5 clickable person icons per interval)
-// - Morning 8:30 AM–12:30 PM & Afternoon 3:00 PM–7:00 PM
-// - 2-minute soft-hold countdown & atomic ms validation (HH:mm:ss.SSS)
-// - Auto-Pick Best 15-Min Slot (PASS priority & crowd rules)
-// - Live SSE sync with 2s polling fallback
-// - Live FPS Location, Real-DB Crowd Badge & Change Shop / Portability
+// Smart Slot Booking Frontend (15-Min Grid & Live FPS Crowd)
+// - Morning 8:30 AM–12:30 PM & Afternoon 3:00 PM–7:00 PM (5 slots each)
+// - Silent auto-detection of Priority Access from citizen profile
+// - Seamless 2-minute hold countdown & live updates
 // =====================================================================
 
 (function () {
@@ -31,6 +28,21 @@
     expanded: true,
     citizenKey: 'anon-' + Math.random().toString(36).slice(2, 8)
   };
+
+  function detectCitizenPriority(c) {
+    if (!c) return { priorityFlag: 0, missedFlag: 0 };
+    const card = String(c.card_type || '');
+    const age = Number(c.age || 0);
+    const isPriority = Boolean(
+      c.priority_flag === 1 || c.priority_flag === true ||
+      c.is_senior === 1 || c.is_senior === true ||
+      c.differently_abled === 1 || c.differently_abled === true ||
+      (age >= 60) ||
+      /aay|antyodaya|priority|senior|disabled/i.test(card)
+    );
+    const isMissed = Boolean(c.missed_flag === 1 || c.missed_flag === true);
+    return { priorityFlag: isPriority ? 1 : 0, missedFlag: isMissed ? 1 : 0 };
+  }
 
   function getActiveCitizen() {
     try {
@@ -114,7 +126,7 @@
       }
       renderAddon();
     } catch (err) {
-      setBanner('error', `Unable to sync live PASS grid: ${err.message}`);
+      setBanner('error', `Unable to refresh live slot availability. Please try again.`);
     }
   }
 
@@ -147,7 +159,7 @@
         if (left <= 0) {
           addonState.activeHold = null;
           addonState.selections = [];
-          setBanner('info', 'Soft-hold expired after 2 minutes and slot was auto-released back to Available.');
+          setBanner('info', 'Your 2-minute slot hold expired and the spot is now available again.');
           fetchShopsAndGrid();
         } else if (timerEl) {
           const mm = String(Math.floor(left / 60)).padStart(2, '0');
@@ -177,7 +189,7 @@
       });
       if (!silent) {
         addonState.selections = [];
-        setBanner('info', 'Soft-hold released back to Available.');
+        setBanner('info', 'Your held slot has been released.');
         fetchShopsAndGrid();
       }
     } catch (_) {}
@@ -237,12 +249,12 @@
         if (res.status === 409) {
           const alt = data.alternatives && data.alternatives[0];
           addonState.nextOpenHint = alt ? { intervalId: alt.intervalId, slotIndex: alt.slotIndex } : null;
-          setBanner('error', `${data.error || 'Slot just taken'} (ingress ${data.ingressTimeStr || ''})${alt ? ` — Next open icon highlighted: ${alt.label24} #${alt.slotIndex}` : ''}`);
+          setBanner('error', `That slot was just taken.${alt ? ` Next open slot highlighted: ${alt.label24}.` : ' Please pick another open spot.'}`);
           fetchShopsAndGrid();
           return;
         }
         if (!res.ok) {
-          setBanner('error', data.error || 'Could not acquire soft-hold.');
+          setBanner('error', data.error || 'Could not reserve this slot right now.');
           return;
         }
         addonState.nextOpenHint = null;
@@ -253,7 +265,7 @@
           expiresAt: data.expiresAt,
           ingressTimeStr: data.ingressTimeStr
         };
-        setBanner('info', `2-minute soft-hold acquired for ${iv.label24} (Icon #${slotIndex}) at ingress ${data.ingressTimeStr}. Confirm within 2:00.`);
+        setBanner('info', `Slot reserved for 2 minutes (${iv.label24}). Continue to payment before the timer ends.`);
       } catch (err) {
         setBanner('error', `Network error acquiring hold: ${err.message}`);
         return;
@@ -274,6 +286,7 @@
 
   async function autoPickBest() {
     const items = getCartItems();
+    const detected = detectCitizenPriority(getActiveCitizen());
     try {
       const res = await fetch(`${API_BASE}/api/pass/auto-pick`, {
         method: 'POST',
@@ -281,30 +294,30 @@
         body: JSON.stringify({
           shop_code: getEffectiveShopCode(),
           date_key: addonState.dateKey,
-          priority_flag: addonState.priorityFlag ? 1 : 0,
-          missed_flag: addonState.missedFlag ? 1 : 0,
+          priority_flag: detected.priorityFlag,
+          missed_flag: detected.missedFlag,
           cart_item_count: items.length
         })
       });
       const data = await res.json();
       if (!data.best) {
-        setBanner('error', 'No open 15-min intervals remaining on this day.');
+        setBanner('error', 'No open 15-minute slots remaining on this day.');
         return;
       }
-      // Route through atomic hold validation (never bypasses atomic locking)
       addonState.selections = [];
       await releaseCurrentHold(true);
       await handlePersonClick(data.best.intervalId, data.best.suggestedSlotIndex);
-      setBanner('success', `Auto-Picked ${data.best.label24} (Icon #${data.best.suggestedSlotIndex}) — ${data.best.reason} (ω=${data.omega}, ŝ=${data.expectedServiceTime}m). Atomic hold validated.`);
+      setBanner('success', `Selected the best open slot: ${data.best.label24}. ${detected.priorityFlag ? 'Priority Access Applied. ' : ''}Click Continue to Payment to confirm.`);
     } catch (err) {
-      setBanner('error', `Auto-Pick failed: ${err.message}`);
+      setBanner('error', 'Could not find an open slot right now. Please select one manually.');
     }
   }
 
   async function confirmInstantBooking() {
     const primary = addonState.selections[0];
-    if (!primary) return setBanner('error', 'Select an available person icon first.');
+    if (!primary) return setBanner('error', 'Select an available slot first.');
     const c = getActiveCitizen();
+    const detected = detectCitizenPriority(c);
     const items = getCartItems();
     try {
       const res = await fetch(`${API_BASE}/api/pass/book`, {
@@ -321,8 +334,8 @@
           smart_card_no: c ? c.smart_card_no : '',
           citizen_key: getEffectiveCitizenKey(),
           hold_token: addonState.activeHold ? addonState.activeHold.holdToken : undefined,
-          priority_flag: addonState.priorityFlag ? 1 : 0,
-          missed_flag: addonState.missedFlag ? 1 : 0,
+          priority_flag: detected.priorityFlag,
+          missed_flag: detected.missedFlag,
           items,
           preference_rank: 1,
           mode: 'FCFS'
@@ -332,7 +345,7 @@
       if (res.status === 409) {
         const alt = data.alternatives && data.alternatives[0];
         addonState.nextOpenHint = alt ? { intervalId: alt.intervalId, slotIndex: alt.slotIndex } : null;
-        setBanner('error', `${data.error || 'Slot just taken'}${alt ? ` — Next open icon highlighted: ${alt.label24} #${alt.slotIndex}` : ''}`);
+        setBanner('error', `That slot was just taken.${alt ? ` Next open slot highlighted: ${alt.label24}.` : ''}`);
         fetchShopsAndGrid();
         return;
       }
@@ -343,11 +356,11 @@
       addonState.activeHold = null;
       addonState.selections = [];
       addonState.nextOpenHint = null;
-      setBanner('success', `✅ Booked! Token ${data.booking.id} • ${primary.label24} #${primary.slotIndex} • Ingress ${data.ingressTimeStr} • Committed ${data.commitTimeStr} (${data.latencyMs} ms)`);
+      setBanner('success', `Booking confirmed! Token ${data.booking.id} for ${primary.label24}.`);
       if (typeof fetchBookingsFromBackend === 'function') fetchBookingsFromBackend();
       fetchShopsAndGrid();
     } catch (err) {
-      setBanner('error', `Booking error: ${err.message}`);
+      setBanner('error', 'Booking could not be completed. Please try again.');
     }
   }
 
@@ -375,7 +388,7 @@
       if (!res.ok) return setBanner('error', data.error || 'Could not queue PASS request.');
       await releaseCurrentHold(true);
       addonState.selections = [];
-      setBanner('success', `Queued ${data.request.requestId} with preferences [${prefs.join(' → ')}] (ω=${data.request.omega}, ŝ=${data.request.expectedServiceTime}m).`);
+      setBanner('success', `Slot preferences saved (${prefs.join(', ')}).`);
       fetchShopsAndGrid();
     } catch (err) {
       setBanner('error', `PASS queue error: ${err.message}`);
@@ -395,7 +408,7 @@
       const data = await res.json();
       if (!res.ok) return setBanner('error', data.error || 'PASS allocation failed.');
       const m = data.pass && data.pass.metrics;
-      setBanner('success', `PASS Batch Executed: ${data.committedCount} allocated, ${m ? m.unallocatedCount : 0} unallocated (solve ${m ? m.solveTimeMs : 0} ms).`);
+      setBanner('success', `${data.committedCount} slot(s) assigned successfully.`);
       if (typeof fetchBookingsFromBackend === 'function') fetchBookingsFromBackend();
       fetchShopsAndGrid();
     } catch (err) {
@@ -489,19 +502,19 @@
                           const isHint = addonState.nextOpenHint && addonState.nextOpenHint.intervalId === iv.intervalId && addonState.nextOpenHint.slotIndex === slot.slotIndex;
 
                           if (slot.status === 'BOOKED') {
-                            return `<button type="button" class="pass-person-btn booked" disabled title="Booked at ${slot.commitTimeStr || ''} (Locked)">${lockSvg()}</button>`;
+                            return `<button type="button" class="pass-person-btn booked" disabled title="Already booked">${lockSvg()}</button>`;
                           }
                           if (slot.status === 'HELD' && !isMyHold) {
-                            return `<button type="button" class="pass-person-btn held" disabled title="Soft-held (${slot.remainingSec || 120}s left)">${lockSvg()}</button>`;
+                            return `<button type="button" class="pass-person-btn held" disabled title="Temporarily held by another family">${lockSvg()}</button>`;
                           }
                           if (iv.isPassed) {
-                            return `<button type="button" class="pass-person-btn held" disabled title="Interval passed">${personSvg(false)}</button>`;
+                            return `<button type="button" class="pass-person-btn held" disabled title="Time slot passed">${personSvg(false)}</button>`;
                           }
                           const rankCls = isSelected && selInIv ? `rank-${selInIv.rank}` : '';
                           return `<button type="button"
                             class="pass-person-btn ${isSelected || isMyHold ? `selected ${rankCls}` : 'available'} ${isHint ? 'next-open-hint' : ''}"
                             onclick="window.PassAddon.clickIcon('${iv.intervalId}', ${slot.slotIndex})"
-                            title="Icon #${slot.slotIndex} • Est. ${slot.estimatedArrivalTime}${isSelected ? ' (Selected)' : ' (Click to hold)'}">
+                            title="Arrival around ${slot.estimatedArrivalTime}${isSelected ? ' (Selected)' : ' (Click to select)'}">
                             ${personSvg(isSelected || isMyHold)}
                           </button>`;
                         }).join('')}
@@ -527,13 +540,12 @@
     const existingHost = document.getElementById('p2-workflow-host');
     const grid = addonState.grid;
     if (!grid) {
-      mount.innerHTML = `<div class="pass-card"><div class="pass-card-title">⏳ Loading Live PASS 15-Min Grid & FPS Crowd Data...</div></div>`;
+      mount.innerHTML = `<div class="pass-card"><div class="pass-card-title">⏳ Loading available time slots...</div></div>`;
       return;
     }
 
     const shop = grid.shop || { shop_code: grid.shopCode, shop_name: grid.shopCode, ward: 'N/A', district: 'Tamil Nadu', counters: 2, confirmedBookings: 0, availableCapacity: 160, totalCapacity: 160, crowdColor: 'green', crowdLabel: 'Low Crowd' };
-    const omega = 1 + 2 * (addonState.priorityFlag ? 1 : 0) + (addonState.missedFlag ? 1 : 0);
-    const sHat = (1.5 + 0.4 * getCartItems().length).toFixed(2);
+    const detected = detectCitizenPriority(getActiveCitizen());
     const crowdCls = shop.crowdColor === 'red' ? 'pass-crowd-red' : shop.crowdColor === 'yellow' ? 'pass-crowd-yellow' : 'pass-crowd-green';
     const holdLeft = addonState.activeHold ? Math.max(0, Math.ceil((addonState.activeHold.expiresAt - Date.now()) / 1000)) : 0;
     const holdMmSs = `${String(Math.floor(holdLeft / 60)).padStart(2, '0')}:${String(holdLeft % 60).padStart(2, '0')}`;
@@ -543,18 +555,19 @@
       <div class="pass-addon-root">
         ${addonState.banner ? `<div class="pass-alert pass-alert-${addonState.banner.type}">${addonState.banner.text}</div>` : ''}
 
-        <!-- Live FPS Location, Crowd Indicator & Portability -->
+        <!-- Fair Price Shop Location, Live Crowd & Portability -->
         <div class="pass-card">
           <div class="pass-card-header">
             <div>
-              <h3 class="pass-card-title">🏪 Live FPS Location, Crowd Indicator & Portability</h3>
+              <h3 class="pass-card-title">🏪 Your Fair Price Shop & Live Crowd</h3>
               <p class="pass-card-sub">
                 <b>${shop.shop_code}</b> — ${shop.shop_name} • ${shop.ward}, ${shop.district}
               </p>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              ${detected.priorityFlag ? `<span class="pass-priority-badge">⭐ Priority Access Applied</span>` : ''}
               <span class="pass-pill ${crowdCls}">● ${shop.crowdLabel} (${shop.fillPct || 0}%)</span>
-              <span class="pass-pill pass-pill-live">⚡ Live Sync • ${grid.serverTime}</span>
+              <span class="pass-pill pass-pill-live">● Live</span>
             </div>
           </div>
 
@@ -562,12 +575,12 @@
             <div class="pass-metric-box"><div class="pass-metric-label">Shop Code</div><div class="pass-metric-val">${shop.shop_code}</div></div>
             <div class="pass-metric-box"><div class="pass-metric-label">Ward & District</div><div class="pass-metric-val" style="font-size:13.5px;">${shop.ward}, ${shop.district}</div></div>
             <div class="pass-metric-box"><div class="pass-metric-label">Counters</div><div class="pass-metric-val">${shop.counters}</div></div>
-            <div class="pass-metric-box"><div class="pass-metric-label">Confirmed Bookings</div><div class="pass-metric-val">${shop.confirmedBookings}</div></div>
-            <div class="pass-metric-box"><div class="pass-metric-label">Available Capacity</div><div class="pass-metric-val">${shop.availableCapacity} / ${shop.totalCapacity}</div></div>
+            <div class="pass-metric-box"><div class="pass-metric-label">Bookings Today</div><div class="pass-metric-val">${shop.confirmedBookings}</div></div>
+            <div class="pass-metric-box"><div class="pass-metric-label">Open Slots</div><div class="pass-metric-val">${shop.availableCapacity} / ${shop.totalCapacity}</div></div>
           </div>
 
           <div class="pass-portability-row">
-            <label style="font-size:12.5px;font-weight:800;color:#1e293b;">🔄 Change Shop / Portability:</label>
+            <label for="pass-portability-select" style="font-size:12.5px;font-weight:800;color:#1e293b;">🔄 Change Shop / Portability:</label>
             <select id="pass-portability-select" class="pass-portability-select">
               ${addonState.shops.map(s => `
                 <option value="${s.shop_code}" ${s.shop_code === shop.shop_code ? 'selected' : ''}>
@@ -579,36 +592,26 @@
           </div>
         </div>
 
-        <!-- Visual 15-Min Slot Grid (5 Person Icons) — Add-On View -->
+        <!-- Unified 15-Min Slot Picker -->
         <div class="pass-card">
           <div class="pass-card-header">
             <div>
-              <h3 class="pass-card-title">🧩 PASS Visual 15-Min Slot Grid (5 Person Icons — Add-On)</h3>
+              <h3 class="pass-card-title">◷ Choose a 15-Minute Time Slot</h3>
               <p class="pass-card-sub">
-                Morning: 8:30 AM – 12:30 PM • Afternoon: 3:00 PM – 7:00 PM • Strict atomic millisecond lock (C<sub>w</sub> = 5 / interval)
+                Morning: 8:30 AM – 12:30 PM • Afternoon: 3:00 PM – 7:00 PM • Up to 5 families per 15-minute slot
               </p>
             </div>
             <button type="button" class="pass-btn pass-btn-autopick" onclick="window.PassAddon.autoPick()">
-              ✨ Auto-Pick Best 15-Min Slot
+              ✨ Auto-Pick Best Slot
             </button>
           </div>
 
-          <div class="pass-controls-bar">
-            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-              <label class="pass-toggle-label">
-                <input type="checkbox" ${addonState.priorityFlag ? 'checked' : ''} onchange="window.PassAddon.togglePriority('priority', this.checked)">
-                Senior Citizen / Differently Abled (p<sub>i</sub>=1)
-              </label>
-              <label class="pass-toggle-label">
-                <input type="checkbox" ${addonState.missedFlag ? 'checked' : ''} onchange="window.PassAddon.togglePriority('missed', this.checked)">
-                Previously Missed (h<sub>i</sub>=1)
-              </label>
+          ${detected.priorityFlag ? `
+            <div class="pass-controls-bar" style="background:#ecfdf5;border-color:#6ee7b7;">
+              <span class="pass-priority-badge" style="border:none;padding:0;background:transparent;">⭐ Priority Access Applied</span>
+              <span style="font-size:12px;color:#065f46;font-weight:600;">Automatically enabled for your account</span>
             </div>
-            <div style="font-size:12px;font-weight:800;color:#0f172a;">
-              Priority Weight ω<sub>i</sub> = <b>${omega}</b> &nbsp;•&nbsp; Est. Service ŝ<sub>i</sub> = <b>${sHat} min</b>
-              ${grid.passQueueCount > 0 ? ` &nbsp;•&nbsp; Queued: <b>${grid.passQueueCount}</b>` : ''}
-            </div>
-          </div>
+          ` : ''}
 
           <div class="pass-days-row">
             ${(grid.days || []).map(d => `
@@ -621,10 +624,10 @@
           </div>
 
           <div class="pass-legend">
-            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#fff;border-color:#cbd5e1;"></span> Available (click to select)</span>
-            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#047857;border-color:#059669;"></span> Selected / Held (1st–3rd Choice)</span>
-            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#fee2e2;border-color:#fca5a5;"></span> Booked (Locked)</span>
-            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#e2e8f0;border-color:#94a3b8;"></span> Soft-Held (2-min Lock)</span>
+            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#fff;border-color:#cbd5e1;"></span> Available</span>
+            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#047857;border-color:#059669;"></span> Selected</span>
+            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#fee2e2;border-color:#fca5a5;"></span> Booked</span>
+            <span class="pass-legend-item"><span class="pass-legend-swatch" style="background:#e2e8f0;border-color:#94a3b8;"></span> Temporarily Held</span>
           </div>
 
           ${renderHourlySection('🌅 Morning Session (8:30 AM – 12:30 PM)', 'morning', grid)}
@@ -633,29 +636,21 @@
           ${addonState.selections.length > 0 ? `
             <div class="pass-hold-banner">
               <div>
-                <div style="font-size:12px;font-weight:800;color:#1e40af;">
-                  Selected Preferences: ${addonState.selections.map(s => `<span class="pass-rank-badge ${s.rank === 2 ? 'rank-2' : s.rank === 3 ? 'rank-3' : ''}">${rankLabel(s.rank)}: ${s.label24} #${s.slotIndex}</span>`).join(' ')}
+                <div style="font-size:12.5px;font-weight:800;color:#1e40af;">
+                  Selected: ${addonState.selections.map(s => `<span class="pass-rank-badge ${s.rank === 2 ? 'rank-2' : s.rank === 3 ? 'rank-3' : ''}">${rankLabel(s.rank)}: ${s.label24}</span>`).join(' ')}
                 </div>
                 ${addonState.activeHold ? `
                   <div style="font-size:12px;color:#0f172a;margin-top:4px;">
-                    ⏱️ Soft-hold expires in <b id="pass-hold-timer">${holdMmSs}</b> • Ingress <code>${addonState.activeHold.ingressTimeStr}</code>
+                    ⏱️ Held for you — expires in <b id="pass-hold-timer">${holdMmSs}</b>
                   </div>
                 ` : ''}
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="button" class="pass-btn pass-btn-autopick" onclick="window.PassAddon.proceedToPayment()">Proceed to Payment →</button>
-                <button type="button" class="pass-btn pass-btn-primary" onclick="window.PassAddon.bookNow()">Confirm Atomic Booking</button>
-                <button type="button" class="pass-btn pass-btn-secondary" onclick="window.PassAddon.queuePass()">Queue for PASS Batch</button>
-                ${grid.passQueueCount > 0 ? `<button type="button" class="pass-btn pass-btn-outline" onclick="window.PassAddon.runBatch()">Run PASS Batch (${grid.passQueueCount})</button>` : ''}
-                ${addonState.activeHold ? `<button type="button" class="pass-btn pass-btn-outline" onclick="window.PassAddon.releaseHold()">Release Hold</button>` : ''}
+                <button type="button" class="pass-btn pass-btn-primary" onclick="window.PassAddon.proceedToPayment()">Continue to Payment →</button>
+                ${addonState.activeHold ? `<button type="button" class="pass-btn pass-btn-outline" onclick="window.PassAddon.releaseHold()">Release Slot</button>` : ''}
               </div>
             </div>
-          ` : (grid.passQueueCount > 0 ? `
-            <div class="pass-hold-banner">
-              <div style="font-size:12.5px;font-weight:700;color:#1e40af;">${grid.passQueueCount} request(s) queued for PASS batch allocation.</div>
-              <button type="button" class="pass-btn pass-btn-secondary" onclick="window.PassAddon.runBatch()">Run PASS Batch Allocation</button>
-            </div>
-          ` : '')}
+          ` : ''}
         </div>
       </div>
     `;
@@ -690,6 +685,7 @@
       const iv = (addonState.grid.intervals || []).find(x => x.intervalId === primary.intervalId);
       const slot = iv && iv.slots ? iv.slots.find(s => s.slotIndex === primary.slotIndex) : null;
       const shop = addonState.grid.shop || {};
+      const detected = detectCitizenPriority(getActiveCitizen());
       if (window.PassPart2) {
         window.PassPart2.openPayment({
           shopCode: getEffectiveShopCode(),
@@ -701,8 +697,8 @@
           holdToken: addonState.activeHold ? addonState.activeHold.holdToken : null,
           citizenKey: getEffectiveCitizenKey(),
           staggeredArrivalTime: slot ? slot.estimatedArrivalTime : (iv ? iv.label24 : ''),
-          priorityFlag: addonState.priorityFlag ? 1 : 0,
-          missedFlag: addonState.missedFlag ? 1 : 0
+          priorityFlag: detected.priorityFlag,
+          missedFlag: detected.missedFlag
         });
       }
     },

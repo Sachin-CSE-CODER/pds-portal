@@ -353,7 +353,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--tn-green); box-s
 }
 
 /* Portal App Shell */
-.portal-layout { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+.portal-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
 .sidebar {
   background: var(--tn-black);
   color: var(--tn-white);
@@ -387,7 +387,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--tn-green); box-s
 }
 .side-nav button:hover { background: rgba(255,255,255,0.1); color: var(--tn-white); }
 .side-nav button.active { background: var(--tn-green); color: var(--tn-white); font-weight: 800; }
-.content { padding: 32px; overflow: auto; }
+.content { padding: 32px; overflow-y: auto; overflow-x: hidden; min-width: 0; }
 .content-head { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 25px; }
 .content-head h1 { margin: 0; color: var(--tn-black); font-size: 26px; font-weight: 800; }
 .user-tools { display: flex; align-items: center; gap: 12px; }
@@ -818,7 +818,7 @@ html {
     overflow: hidden;
     text-overflow: ellipsis;
     display: block;
-    max-width: 200px;
+    max-width: 100%;
   }
   .mobile-menu {
     display: inline-flex !important;
@@ -3059,11 +3059,9 @@ function shell(role, body, active) {
     ["products", t("navProducts")],
     ["cart", t("navCart")],
     ["slots", t("navSlots")],
-    ["passgrid", isTa ? "PASS 15-நிமிட இடங்கள்" : "PASS 15-Min Grid (Add-On)"],
     ["bookings", t("navBookings")],
     ["history", t("navHistory")],
     ["location", t("navLocation")],
-    ["flow", t("navFlow")],
     ["notifications", t("navNotifications")],
     ["help", t("navHelp")]
   ] : role === "staff" ? [
@@ -3192,7 +3190,7 @@ function shell(role, body, active) {
 function menuIcon(x) {
   return ({
     adminconsole: "🛡️",
-    beneficiary: "⌂", products: "▦", cart: "🛒", slots: "◷", passgrid: "🧩", bookings: "▣", history: "▤",
+    beneficiary: "⌂", products: "▦", cart: "🛒", slots: "◷", bookings: "▣", history: "▤",
     location: "⌖", flow: "⇅", notifications: "🔔", help: "?",
     staff: "⌂", staffbookings: "▣", prepare: "☑", stock: "▥", notify: "🔔", collection: "✓",
     reschedule: "↻", audit: "☷",
@@ -3423,14 +3421,9 @@ function cartView() {
             <b>${isTa ? "மொத்த பொருட்கள்" : "Total Items"}: ${state.cart.length}</b> &nbsp;|&nbsp; 
             <b>${isTa ? "மொத்த எடை" : "Total Weight"}: ${total} ${t("kg")}</b>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-outline" onclick="setPage('passgrid')">
-              ${isTa ? "4-படி PASS கட்டணம் →" : "4-Step PASS Checkout →"}
-            </button>
-            <button class="btn btn-primary" onclick="setPage('slots')">
-              ${isTa ? "15-நிமிட நேர முன்பதிவிற்குச் செல்க →" : "Proceed to 15-Minute Slot Booking →"}
-            </button>
-          </div>
+          <button class="btn btn-primary" onclick="setPage('slots')">
+            ${isTa ? "நேர முன்பதிவிற்குச் செல்க →" : "Proceed to Book Slot →"}
+          </button>
         </div>
       ` : `
         <div class="empty">
@@ -5774,13 +5767,12 @@ function render() {
   else if (p === "beneficiary") root.innerHTML = dashboard();
   else if (p === "products") root.innerHTML = productsView();
   else if (p === "cart") root.innerHTML = cartView();
-  else if (p === "slots") root.innerHTML = slotsView();
-  else if (p === "passgrid") root.innerHTML = shell("beneficiary", '<div id="pass-addon-mount"></div>', "passgrid");
+  else if (p === "slots" || p === "passgrid") root.innerHTML = shell("beneficiary", '<div id="pass-addon-mount"></div>', "slots");
   else if (p === "bookings") root.innerHTML = bookingsView();
   else if (p === "adminconsole" || p === "adminbookings") root.innerHTML = adminConsoleView();
   else if (p === "history") root.innerHTML = historyView();
   else if (p === "location") root.innerHTML = locationView();
-  else if (p === "flow") root.innerHTML = flowView();
+  else if (p === "flow") root.innerHTML = dashboard();
   else if (p === "notifications") root.innerHTML = notificationsView();
   else if (p === "help") root.innerHTML = helpView();
   else if (p === "staff") root.innerHTML = staffDashboard();

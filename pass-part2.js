@@ -108,8 +108,8 @@
     if (stepNum === 2) {
       p2.step = 2;
       p2.error = null;
-      if (typeof state !== 'undefined' && state.page !== 'passgrid' && state.page !== 'slots' && typeof setPage === 'function') {
-        setPage('passgrid');
+      if (typeof state !== 'undefined' && state.page !== 'slots' && typeof setPage === 'function') {
+        setPage('slots');
       } else if (window.PassAddon) {
         window.PassAddon.refresh();
       }
@@ -300,7 +300,7 @@
           <div class="p2-card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
               <div>
-                <h2 style="margin:0;font-size:19px;">💳 Step 3: Payment & Confirmation (Demo-Safe)</h2>
+                <h2 style="margin:0;font-size:19px;">💳 Step 3: Payment & Confirmation</h2>
                 <p style="margin:4px 0 0;font-size:12.5px;color:#475569;">
                   Booking is finalized and QR Ration Pass is issued <b>only after payment succeeds</b> (or Pay at Shop / Free Entitlement).
                 </p>
@@ -319,7 +319,7 @@
                   <div><b>🏪 FPS Shop:</b> ${p2.ctx.shopCode} — ${p2.ctx.shopName}</div>
                   <div><b>👤 Card Holder:</b> ${c ? c.full_name : 'Beneficiary'} (${masked})</div>
                   <div><b>📅 Date / Interval:</b> ${p2.ctx.dateKey} • <b>${p2.ctx.intervalLabel}</b> (Slot #${p2.ctx.slotIndex})</div>
-                  <div><b>⏱️ Projected Arrival (t<sub>i</sub>):</b> <span style="color:#047857;font-weight:800;">${p2.ctx.staggeredArrivalTime}</span></div>
+                  <div><b>⏱️ Estimated Arrival Time:</b> <span style="color:#047857;font-weight:800;">${p2.ctx.staggeredArrivalTime}</span></div>
                 </div>
 
                 <h4 style="margin:8px 0 4px;font-size:13px;">Subsidized PDS Itemized Bill</h4>
@@ -359,14 +359,14 @@
                 ${p2.method === 'UPI' ? `
                   <div>
                     <div style="text-align:center;margin-bottom:8px;">${upiQrSvg}</div>
-                    <label style="font-size:12px;font-weight:700;">Simulated UPI ID</label>
+                    <label style="font-size:12px;font-weight:700;">UPI ID</label>
                     <input id="p2-upi-input" class="p2-input" type="text" value="${p2.upiId}" placeholder="demo@upi">
                   </div>
                 ` : ''}
 
                 ${p2.method === 'CARD' ? `
                   <div>
-                    <label style="font-size:12px;font-weight:700;">Mock Card Number</label>
+                    <label style="font-size:12px;font-weight:700;">Card Number</label>
                     <input id="p2-card-num" class="p2-input" type="text" maxlength="19" value="${p2.cardNumber}" placeholder="4111 1111 1111 4242">
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                       <div>
@@ -384,8 +384,8 @@
                 ${(p2.method === 'PAY_AT_SHOP' || p2.method === 'FREE_ENTITLEMENT') ? `
                   <div class="pass-alert pass-alert-success" style="margin-bottom:12px;">
                     ${bill.isFreeEntitlement
-                      ? '🎁 All selected commodities are ₹0 under your subsidized entitlement. Instant confirm available!'
-                      : '🏪 Fast Bypass: Reserve slot now and pay the subsidized amount at the Fair Price Shop counter.'}
+                      ? '🎁 All selected commodities are ₹0 under your subsidized entitlement. Confirm instantly!'
+                      : '🏪 Reserve your slot now and pay the subsidized amount at the Fair Price Shop counter.'}
                   </div>
                 ` : ''}
 
@@ -394,7 +394,7 @@
                 </button>
                 ${(p2.method === 'UPI' || p2.method === 'CARD') ? `
                   <button type="button" class="pass-btn pass-btn-outline" style="width:100%;margin-top:8px;color:#b91c1c;border-color:#fca5a5;" ${p2.busy ? 'disabled' : ''} onclick="window.PassPart2.submitPayment(true)">
-                    Simulate Failed Payment (Releases Hold)
+                    Test Failed Payment (Releases Slot)
                   </button>
                 ` : ''}
               </div>
@@ -449,7 +449,7 @@
                   <div class="p2-kv-box"><div class="p2-kv-label">FPS Location</div><div class="p2-kv-val">${o.shop_code}<br><span style="font-weight:600;font-size:11.5px;color:#475569;">${o.shop_name}</span></div></div>
                   <div class="p2-kv-box"><div class="p2-kv-label">Collection Date</div><div class="p2-kv-val">${o.date_key || o.date_label}</div></div>
                   <div class="p2-kv-box"><div class="p2-kv-label">15-Min Interval</div><div class="p2-kv-val">${o.interval_label} (#${o.slot_index})</div></div>
-                  <div class="p2-kv-box"><div class="p2-kv-label">Staggered Arrival (t<sub>i</sub>)</div><div class="p2-kv-val" style="color:#047857;">${o.staggered_arrival_time}</div></div>
+                  <div class="p2-kv-box"><div class="p2-kv-label">Recommended Arrival</div><div class="p2-kv-val" style="color:#047857;">${o.staggered_arrival_time}</div></div>
                   <div class="p2-kv-box"><div class="p2-kv-label">Payment Status</div><div class="p2-kv-val"><span class="p2-badge ${paymentBadgeClass(o.payment_status)}">${o.payment_status}</span><br><span style="font-size:10.5px;color:#64748b;">${o.payment_timestamp || ''}</span></div></div>
                   <div class="p2-kv-box"><div class="p2-kv-label">Booking Status</div><div class="p2-kv-val"><span class="p2-badge ${bookingBadgeClass(o.booking_status)}">${o.booking_status}</span></div></div>
                 </div>
@@ -525,7 +525,7 @@
       ['FPS Location', `${o.shop_code} — ${o.shop_name}`],
       ['Collection Date', o.date_key || o.date_label],
       ['15-Min Interval', `${o.interval_label} (Slot #${o.slot_index})`],
-      ['Staggered Arrival (t_i)', o.staggered_arrival_time],
+      ['Arrival Time', o.staggered_arrival_time],
       ['Payment Status', `${o.payment_status} (${formatINR(o.total_amount)})`],
       ['Booking Status', o.booking_status],
       ['Receipt ID', o.receipt_id || 'Pending Handover']
@@ -646,7 +646,7 @@
 
     mount.innerHTML = `
       <div class="p2-card" style="margin-top:18px;border-top-color:#1e293b;">
-        <h3 style="margin:0 0 6px;">🔍 Verify Pass & Confirm Collection (PASS Add-On)</h3>
+        <h3 style="margin:0 0 6px;">🔍 Verify Pass & Confirm Collection</h3>
         <p style="margin:0 0 12px;font-size:12.5px;color:#475569;">
           Lookup by Booking ID (from QR scan or manual entry). Supports partial collection and blocks duplicate confirmations.
         </p>
@@ -698,7 +698,7 @@
               </button>
             ` : `
               <div class="pass-alert pass-alert-info" style="margin-top:8px;">
-                Already collected at <b>${o.collection_timestamp}</b> • Receipt <code>${o.receipt_id}</code> (duplicate confirmation locked).
+                Already collected at <b>${o.collection_timestamp}</b> • Receipt <code>${o.receipt_id}</code>.
               </div>
             `}
           </div>
@@ -752,13 +752,13 @@
     mount.innerHTML = `
       <div class="p2-card" style="margin-top:18px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <h3 style="margin:0;">📜 Live Ration Pass & Collection History (Add-On)</h3>
+          <h3 style="margin:0;">📜 Ration Pass & Collection History</h3>
           <button type="button" class="pass-btn pass-btn-outline" onclick="window.PassPart2.loadHistory()">↻ Refresh</button>
         </div>
         ${p2.historyError ? `<div class="pass-alert pass-alert-error">${p2.historyError}</div>` : ''}
         ${!p2.history || p2.history.length === 0 ? `
           <div style="padding:14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;color:#64748b;font-size:13px;">
-            No PASS orders or collection receipts found for this account yet.
+            No past ration collections found for this account yet.
           </div>
         ` : `
           <div class="table-wrap">

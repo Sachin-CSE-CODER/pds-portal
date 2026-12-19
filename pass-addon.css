@@ -4,8 +4,17 @@
    ===================================================================== */
 
 .pass-addon-root {
-  margin-top: 22px;
+  margin-top: 0;
   font-family: inherit;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+}
+
+.pass-addon-root *,
+.pass-addon-root *::before,
+.pass-addon-root *::after {
+  box-sizing: border-box;
 }
 
 .pass-card {
@@ -16,6 +25,8 @@
   padding: 18px;
   margin-bottom: 18px;
   box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+  max-width: 100%;
 }
 
 .pass-card-header {
@@ -117,9 +128,10 @@
 }
 
 .pass-portability-select {
-  flex: 1;
-  min-width: 240px;
-  padding: 8px 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 10px;
   border-radius: 8px;
   border: 1.5px solid #cbd5e1;
   background: #fff;
@@ -151,13 +163,29 @@
   cursor: pointer;
 }
 
+.pass-priority-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1.5px solid #6ee7b7;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
 .pass-btn {
   border: none;
   border-radius: 8px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   font-size: 12.5px;
   font-weight: 800;
+  font-family: inherit;
+  line-height: 1.25;
   cursor: pointer;
+  white-space: nowrap;
   transition: transform 0.1s ease, box-shadow 0.15s ease;
 }
 
@@ -248,12 +276,14 @@
   color: #334155;
   margin-bottom: 8px;
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   justify-content: space-between;
 }
 
 .pass-intervals-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 8px;
 }
 
@@ -262,6 +292,7 @@
   border: 1.5px solid #cbd5e1;
   border-radius: 10px;
   padding: 9px 10px;
+  min-width: 0;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -322,13 +353,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  gap: 6px;
   padding: 4px 0 2px;
 }
 
 .pass-person-btn {
-  width: 30px;
-  height: 30px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 42px;
+  height: 34px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
@@ -455,4 +488,18 @@
   background: #eff6ff;
   border: 1px solid #bfdbfe;
   color: #1e40af;
+}
+
+@media (max-width: 640px) {
+  .pass-card { padding: 14px 12px; }
+  .pass-intervals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pass-hold-banner { flex-direction: column; align-items: stretch; }
+  .pass-hold-banner .pass-btn { width: 100%; text-align: center; }
+  .pass-portability-row { flex-direction: column; align-items: stretch; }
+  .pass-portability-row .pass-btn { width: 100%; }
+  .pass-fps-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 400px) {
+  .pass-intervals-grid { grid-template-columns: 1fr; }
 }
